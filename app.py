@@ -299,26 +299,48 @@ if submit and selected_model_name != "Select a Model":
     st.divider()
     st.subheader("Prediction Result")
 
+    # 1. Model Prediction
+    st.subheader("Model Prediction")
+
     if prediction[0] == "Yes":
-        st.error("⚠️ This customer is likely to churn.")
+        st.error("⚠️ Yes — This customer is predicted to churn.")
     else:
-        st.success("✅ This customer is likely to stay.")
+        st.success("✅ No — This customer is predicted to stay.")
+
+    st.caption(
+        "This is the predicted class from the selected "
+        "machine learning model."
+    )
+
+    # 2. Churn Probability
+    st.subheader("Estimated Churn Probability")
 
     st.metric(
-    label="Churn Probability",
-    value=f"{churn_probability:.2f}%"
+        label="Churn Probability",
+        value=f"{churn_probability:.2f}%"
     )
 
     st.progress(float(churn_probability / 100))
 
-    st.subheader("Customer Risk Level")
+    # 3. Probability-Based Risk Category
+    st.subheader("Probability-Based Risk Category")
 
     if churn_probability < 30:
         st.success("🟢 Low Risk")
+
     elif churn_probability <= 60:
         st.warning("🟡 Medium Risk")
+
     else:
         st.error("🔴 High Risk")
+
+    st.caption(
+        "Risk categories are assigned separately using "
+        "project-defined probability thresholds: "
+        "Low below 30%, Medium from 30% to 60%, "
+        "and High above 60%. "
+        "The risk category does not change the model prediction."
+    )
 
 
     st.subheader("Recommended Action")
@@ -471,6 +493,44 @@ if uploaded_file is not None:
                 )
 
                 result_df["Risk Level"] = risk_levels
+
+                # Explain the prediction and risk category
+                interpretations = []
+
+                for prediction, risk in zip(batch_predictions, risk_levels):
+
+                    if prediction == "Yes" and risk == "High Risk":
+                        explanation = (
+                            "Predicted to churn. "
+                            "High churn probability."
+                        )
+
+                    elif prediction == "Yes":
+                        explanation = (
+                            f"Predicted to churn, but classified as {risk}. "
+                            "Review the probability."
+                        )
+
+                    elif risk == "Medium Risk":
+                        explanation = (
+                            "Predicted to stay, but has medium churn risk. "
+                            "Consider monitoring."
+                        )
+
+                    elif risk == "High Risk":
+                        explanation = (
+                            "Predicted to stay, but has high churn risk. "
+                            "Review carefully."
+                        )
+
+                    else:
+                        explanation = (
+                            "Predicted to stay with low churn risk."
+                        )
+
+                    interpretations.append(explanation)
+
+                result_df["Prediction Interpretation"] = interpretations
 
                 # Display results
                 st.success(
