@@ -59,7 +59,6 @@ selected_model_name = st.selectbox(
         "Logistic Regression",
         "Decision Tree",
         "Random Forest",
-        "SVM",
         "Gradient Boosting"
     ]
 )
