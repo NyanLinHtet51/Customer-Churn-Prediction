@@ -32,6 +32,7 @@ comparison_data = joblib.load("model_comparison.pkl")
 models = comparison_data["models"]
 model_results = comparison_data["results"]
 confusion_matrices = comparison_data["confusion_matrices"]
+roc_curves = comparison_data["roc_curves"]
 
 # Application title
 st.title("Customer Churn Prediction Dashboard")
@@ -80,18 +81,19 @@ else:
 
     selected_metrics = model_results[selected_model_name]
 
-    col1, col2, col3, col4 = st.columns(4)
+    col1, col2, col3, col4, col5 = st.columns(5)
 
     col1.metric("Accuracy", f"{selected_metrics['Accuracy']:.2f}%")
     col2.metric("Precision", f"{selected_metrics['Precision']:.2f}%")
     col3.metric("Recall", f"{selected_metrics['Recall']:.2f}%")
     col4.metric("F1-Score", f"{selected_metrics['F1-Score']:.2f}%")
+    col5.metric("ROC-AUC", f"{selected_metrics['ROC-AUC']:.2f}%")
 
     st.subheader("Confusion Matrix")
 
     cm = confusion_matrices[selected_model_name]
 
-    fig, ax = plt.subplots(figsize=(4, 3))
+    fig, ax = plt.subplots(figsize=(10, 3))
 
     sns.heatmap(
         cm,
@@ -118,6 +120,45 @@ else:
 
     comparison_df = pd.DataFrame(model_results).T
 
+
+   # Overall Model Summary
+
+    best_accuracy_model = comparison_df["Accuracy"].idxmax()
+    best_recall_model = comparison_df["Recall"].idxmax()
+    best_f1_model = comparison_df["F1-Score"].idxmax()
+    best_roc_auc_model = comparison_df["ROC-AUC"].idxmax()
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    with col1:
+        st.metric(
+            "Highest Accuracy",
+            f"{comparison_df.loc[best_accuracy_model, 'Accuracy']:.2f}%"
+        )
+        st.caption(best_accuracy_model)
+
+    with col2:
+        st.metric(
+            "Highest Recall",
+            f"{comparison_df.loc[best_recall_model, 'Recall']:.2f}%"
+        )
+        st.caption(best_recall_model)
+
+    with col3:
+        st.metric(
+            "Highest F1-Score",
+            f"{comparison_df.loc[best_f1_model, 'F1-Score']:.2f}%"
+        )
+        st.caption(best_f1_model)
+
+    with col4:
+        st.metric(
+            "Highest ROC-AUC",
+            f"{comparison_df.loc[best_roc_auc_model, 'ROC-AUC']:.2f}%"
+        )
+        st.caption(best_roc_auc_model)
+
+
     st.dataframe(
         comparison_df.style.format("{:.2f}"),
         use_container_width=True
@@ -126,29 +167,52 @@ else:
     st.subheader("Model Performance Comparison")
 
     chart_data = comparison_df[
-        ["Accuracy", "Precision", "Recall", "F1-Score"]
+        ["Accuracy", "Precision", "Recall", "F1-Score", "ROC-AUC"]
     ]
 
     st.bar_chart(chart_data, height=400)
+
     st.divider()
 
-    # Best model recommendation
-    # st.subheader("Best Model Recommendation")
 
-    # best_model_name = comparison_df["F1-Score"].idxmax()
+    # ==========================================
+    # ROC CURVE COMPARISON
+    # ==========================================
 
-    # best_f1_score = comparison_df.loc[
-    #     best_model_name, "F1-Score"
-    # ]
+    st.subheader("ROC Curve Comparison")
 
-    # st.success(f"Best Model: {best_model_name}")
+    fig, ax = plt.subplots(figsize=(10, 4))
 
-    # st.metric(
-    #     "Highest F1-Score",
-    #     f"{best_f1_score:.2f}%"
-    # )
+    for name, curve_data in roc_curves.items():
 
-    # st.divider()
+        fpr = curve_data["FPR"]
+        tpr = curve_data["TPR"]
+        roc_auc = curve_data["ROC-AUC"]
+
+        ax.plot(
+            fpr,
+            tpr,
+            label=f"{name} (AUC = {roc_auc:.2f}%)"
+        )
+
+    # Random guessing reference line
+    ax.plot(
+        [0, 1],
+        [0, 1],
+        linestyle="--",
+        label="Random Guessing"
+    )
+
+    ax.set_title("ROC Curve - Model Comparison")
+    ax.set_xlabel("False Positive Rate")
+    ax.set_ylabel("True Positive Rate")
+
+    ax.legend(loc="lower right")
+    ax.grid(alpha=0.3)
+
+    st.pyplot(fig)
+
+    plt.close(fig)
 
 # Customer information form
 with st.form("customer_form"):
@@ -554,6 +618,23 @@ if uploaded_file is not None:
                     "Predicted Stay",
                     (batch_predictions == "No").sum()
                 )
+
+
+                # Risk Level Distribution
+
+                st.subheader("Customer Risk Distribution")
+
+                risk_counts = (
+                    pd.Series(risk_levels)
+                    .value_counts()
+                    .reindex(
+                        ["Low Risk", "Medium Risk", "High Risk"],
+                        fill_value=0
+                    )
+                )
+
+                st.bar_chart(risk_counts)
+
 
                 st.dataframe(
                     result_df,
