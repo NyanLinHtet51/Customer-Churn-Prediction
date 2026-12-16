@@ -1,3 +1,4 @@
+
 # ==========================================
 # CUSTOMER CHURN PREDICTION PROJECT
 # ==========================================
@@ -19,13 +20,14 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 from sklearn.linear_model import LogisticRegression
 from sklearn.tree import DecisionTreeClassifier
 from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
-from sklearn.svm import SVC
 
 from sklearn.metrics import (
     accuracy_score,
     precision_score,
     recall_score,
     f1_score,
+    roc_auc_score,
+    roc_curve,
     confusion_matrix,
     classification_report
 )
@@ -113,6 +115,8 @@ X_train, X_test, y_train, y_test = train_test_split(
 print("\nTraining Shape:", X_train.shape)
 print("Testing Shape:", X_test.shape)
 
+
+
 # ==========================================
 # 7. CREATE MACHINE LEARNING MODELS
 # ==========================================
@@ -144,17 +148,6 @@ models = {
         ))
     ]),
 
-    "SVM": Pipeline(steps=[
-        ("preprocessor", preprocessor),
-        ("classifier", SVC(
-            kernel="rbf",
-            C=1.0,
-            probability=True,
-            class_weight="balanced",
-            random_state=42
-        ))
-    ]),
-
     "Gradient Boosting": Pipeline(steps=[
         ("preprocessor", preprocessor),
         ("classifier", GradientBoostingClassifier(
@@ -166,12 +159,14 @@ models = {
     ])
 }
 
+
 # ==========================================
 # 8. TRAIN AND EVALUATE MODELS
 # ==========================================
 
 model_results = {}
 confusion_matrices = {}
+roc_curves = {}
 
 for name, model in models.items():
 
@@ -182,6 +177,13 @@ for name, model in models.items():
 
     # Make predictions
     predictions = model.predict(X_test)
+
+    # Get churn probabilities
+    yes_index = list(
+        model.named_steps["classifier"].classes_
+    ).index("Yes")
+
+    churn_probabilities = model.predict_proba(X_test)[:, yes_index]
 
     # Calculate evaluation metrics
     accuracy = accuracy_score(y_test, predictions) * 100
@@ -198,12 +200,32 @@ for name, model in models.items():
         y_test, predictions, pos_label="Yes", zero_division=0
     ) * 100
 
+    roc_auc = roc_auc_score(
+        (y_test == "Yes").astype(int),
+        churn_probabilities
+    ) * 100
+
+    # Calculate ROC Curve
+    fpr, tpr, thresholds = roc_curve(
+        y_test,
+        churn_probabilities,
+        pos_label="Yes"
+    )
+
+    # Store ROC Curve data
+    roc_curves[name] = {
+        "FPR": fpr.tolist(),
+        "TPR": tpr.tolist(),
+        "ROC-AUC": roc_auc
+    }
+
     # Store results
     model_results[name] = {
         "Accuracy": accuracy,
         "Precision": precision,
         "Recall": recall,
-        "F1-Score": f1
+        "F1-Score": f1,
+        "ROC-AUC": roc_auc
     }
 
     # Store confusion matrix
@@ -218,6 +240,7 @@ for name, model in models.items():
     print(f"Precision: {precision:.2f}%")
     print(f"Recall: {recall:.2f}%")
     print(f"F1-Score: {f1:.2f}%")
+    print(f"ROC-AUC: {roc_auc:.2f}%")
 
     print("\nClassification Report:")
     print(classification_report(y_test, predictions))
@@ -277,16 +300,18 @@ plt.ylim(0, 100)
 plt.legend(loc="best")
 plt.tight_layout()
 plt.show()
+
 # ==========================================
-# 13. SAVE MODELS AND RESULTS
+# 12. SAVE MODELS AND RESULTS
 # ==========================================
 
-# Save all five models and their evaluation results
+# Save all three models and their evaluation results
 
 model_comparison = {
     "models": models,
     "results": model_results,
     "confusion_matrices": confusion_matrices,
+    "roc_curves": roc_curves,
     "y_test": y_test.tolist()
 }
 
